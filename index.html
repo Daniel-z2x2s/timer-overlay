@@ -1,13 +1,4 @@
- 
-<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="referrer" content="no-referrer">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>범용 나이트봇 방송 타이머</title>
-<style>
-html,body{margin:0;width:100%;height:100%;background:transparent!important;overflow:hidden}
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1"><title>타이머 방송 화면</title><style>html,body{margin:0;width:100%;height:100%;background:transparent!important;overflow:hidden}
 .timer-root{position:absolute;display:flex;flex-direction:column;align-items:flex-start;gap:var(--row-gap,3px);width:max-content;max-width:calc(100% - 2 * var(--mx,8px));pointer-events:none;overflow:visible}
 .timer-root.top-left{top:var(--my,8px);left:var(--mx,8px)}
 .timer-root.top-right{top:var(--my,8px);right:var(--mx,8px);align-items:flex-end}
@@ -19,390 +10,129 @@ html,body{margin:0;width:100%;height:100%;background:transparent!important;overf
 .timer-row .timer-name,.timer-row .timer-value{-webkit-text-stroke:var(--outline,1.5px) var(--outline-color,#000);paint-order:stroke fill;text-shadow:0 0 1px var(--outline-color,#000)}
 .timer-row .clock-icon{flex:none;width:var(--icon-size,18px);height:var(--icon-size,18px);overflow:visible;color:var(--icon-color,#fff);filter:drop-shadow(0 0 1px var(--outline-color,#000))}
 .timer-row.done .timer-value{color:var(--done-color,#73F5A0)}
+</style><style>
 #setup{font:15px/1.5 system-ui,sans-serif;color:#20272e;background:#fff;border:1px solid #ddd;border-radius:12px;padding:20px;max-width:680px;margin:24px auto;box-sizing:border-box}
-#setup[hidden]{display:none}
-#setup h1{font-size:20px;margin:0 0 12px}
-#setup input{display:block;box-sizing:border-box;width:100%;padding:10px;margin:8px 0 12px;border:1px solid #bbb;border-radius:6px;font:inherit}
-#setup button{padding:10px 16px;border:1px solid #bbb;background:#fff;border-radius:6px;font:inherit;cursor:pointer}
-#setup button[type=submit]{background:#14694e;color:#fff;border-color:#14694e}
-#setup p{margin:10px 0}
-#setup a{color:#14694e}
-</style>
-</head>
-<body>
-
-<div class="timer-root top-right" id="timers"></div>
-
-<section id="setup" hidden>
+#setup[hidden]{display:none}#setup h1{font-size:20px;margin:0 0 12px}#setup input{display:block;box-sizing:border-box;width:100%;padding:10px;margin:8px 0 12px;border:1px solid #bbb;border-radius:6px;font:inherit}#setup button{padding:10px 16px;border:1px solid #bbb;background:#fff;border-radius:6px;font:inherit;cursor:pointer}#setup button[type=submit]{background:#14694e;color:#fff;border-color:#14694e}#setup p{margin:10px 0}#setup a{color:#14694e}
+</style></head><body><div class="timer-root top-right" id="timers"></div><section id="setup" hidden>
 <h1>범용 타이머 · 방송 주소 변환</h1>
-<p>기존 Apps Script 관리 페이지에서 발급받은 방송 화면 URL을 입력하세요. 편집 주소나 명령 키가 아닌 방송 화면 주소만 사용합니다.</p>
-
-<form id="convert">
-<label for="oldUrl">기존 방송 화면 URL</label>
-<input id="oldUrl" type="url" autocomplete="off" required placeholder="https://script.google.com/macros/s/…/exec?a=o&amp;ch=…&amp;k=…">
-<button type="submit">새 방송 주소 생성</button>
-</form>
-
-<div id="result" hidden>
-<label for="newUrl">새 방송 URL</label>
-<input id="newUrl" readonly>
-<button id="copyUrl" type="button">복사</button>
-<a id="openUrl" target="_blank" rel="noopener noreferrer">새 창에서 열기</a>
-</div>
-
-<p id="message" role="status"></p>
-<p>방송 주소에는 조회용 키가 포함됩니다. 필요한 방송인에게만 공유하세요.</p>
-</section>
-
-<script>
+<p>기존 Apps Script 관리 페이지에서 발급받은 방송 화면 URL (OBS / PRISM)을 입력하세요. 편집 주소나 명령 키가 아닌 방송 화면 주소만 사용합니다.</p>
+<form id="convert"><label for="oldUrl">기존 방송 화면 URL</label><input id="oldUrl" type="url" autocomplete="off" required placeholder="https://script.google.com/macros/s/…/exec?a=o&amp;ch=…&amp;k=…"><button type="submit">새 방송 주소 생성</button></form>
+<div id="result" hidden><label for="newUrl">새 방송 URL</label><input id="newUrl" readonly><button id="copyUrl" type="button">복사</button> <a id="openUrl" target="_blank" rel="noopener noreferrer">새 창에서 열기</a></div>
+<p id="message" role="status"></p><p>방송 주소에는 조회용 키가 포함됩니다. 필요한 방송인에게만 공유하세요. 새 주소는 조회용 키를 URL의 일반 매개변수로 전달합니다. 관리 키나 명령 키는 넣지 마세요.</p>
+</section><script>
 const BASE_RE=/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
 const CHANNEL_RE=/^UC[A-Za-z0-9_-]{22}$/;
 const KEY_RE=/^[a-f0-9]{32}$/;
-
-function valid(c){
-  return BASE_RE.test(c.base||'') &&
-         CHANNEL_RE.test(c.id||'') &&
-         KEY_RE.test(c.key||'');
-}
-
-function parseOld(s){
-  const u=new URL(s.trim());
-  const c={
-    base:u.origin+u.pathname,
-    id:u.searchParams.get('ch'),
-    key:u.searchParams.get('k')
-  };
-  if(u.searchParams.get('a')!=='o'||!valid(c)){
-    throw new Error('기존 방송 화면 URL을 확인하세요.');
-  }
-  return c;
-}
-
-function readConfig(){
-  const p=new URLSearchParams(location.hash.slice(1));
-  return {
-    base:p.get('base'),
-    id:p.get('ch'),
-    key:p.get('k')
-  };
-}
-
-function newAddress(c){
-  const u=new URL(location.href);
-  u.search='';
-  u.hash=new URLSearchParams({
-    base:c.base,
-    ch:c.id,
-    k:c.key
-  }).toString();
-  return u.href;
-}
-
+function valid(c){return BASE_RE.test(c.base||'')&&CHANNEL_RE.test(c.id||'')&&KEY_RE.test(c.key||'')}
+function parseOld(s){const u=new URL(s.trim());const c={base:u.origin+u.pathname,id:u.searchParams.get('ch'),key:u.searchParams.get('k')};if(u.searchParams.get('a')!=='o'||!valid(c))throw new Error('기존 방송 화면 URL을 확인하세요. (?a=o&ch=…&k=…)');return c}
+function overlayParams(){return new URLSearchParams(location.hash.slice(1)||location.search.slice(1))}
+function readConfig(){const p=overlayParams();const d=p.get('d');return {base:p.get('base')||(d&&/^[A-Za-z0-9_-]+$/.test(d)?'https://script.google.com/macros/s/'+d+'/exec':null),id:p.get('ch'),key:p.get('k')}}
+function newAddress(c){const u=new URL(location.href);u.hash='';u.search=new URLSearchParams({d:c.base.split('/')[5],ch:c.id,k:c.key}).toString();return u.href}
 const CONFIG=readConfig();
 const setup=document.getElementById('setup');
+if(!location.hash&&!location.search){setup.hidden=false;document.body.style.background='#f4f6f5';}
+document.getElementById('convert').addEventListener('submit',e=>{e.preventDefault();const m=document.getElementById('message');try{const href=newAddress(parseOld(document.getElementById('oldUrl').value));document.getElementById('newUrl').value=href;document.getElementById('openUrl').href=href;document.getElementById('result').hidden=false;m.textContent='주소 생성 완료';}catch(err){document.getElementById('result').hidden=true;m.textContent=err.message;}});
+document.getElementById('copyUrl').addEventListener('click',async()=>{const el=document.getElementById('newUrl');try{await navigator.clipboard.writeText(el.value);document.getElementById('message').textContent='복사 완료';}catch{el.select();document.getElementById('message').textContent='선택된 주소를 직접 복사하세요.';}});
 
-if(!location.hash){
-  setup.hidden=false;
-  document.body.style.background='#f4f6f5';
-}
-
-document.getElementById('convert').addEventListener('submit',e=>{
-  e.preventDefault();
-  const m=document.getElementById('message');
-  try{
-    const href=newAddress(
-      parseOld(document.getElementById('oldUrl').value)
-    );
-    document.getElementById('newUrl').value=href;
-    document.getElementById('openUrl').href=href;
-    document.getElementById('result').hidden=false;
-    m.textContent='주소 생성 완료';
-  }catch(err){
-    document.getElementById('result').hidden=true;
-    m.textContent=err.message;
-  }
-});
-
-document.getElementById('copyUrl').addEventListener('click',async()=>{
-  const el=document.getElementById('newUrl');
-  try{
-    await navigator.clipboard.writeText(el.value);
-    document.getElementById('message').textContent='복사 완료';
-  }catch{
-    el.select();
-    document.getElementById('message').textContent='선택된 주소를 직접 복사하세요.';
-  }
-});
 
 const SVG='http://www.w3.org/2000/svg';
-
 function makeIcon(){
   const svg=document.createElementNS(SVG,'svg');
-  svg.setAttribute('viewBox','0 0 24 24');
-  svg.setAttribute('class','clock-icon');
-  svg.setAttribute('aria-hidden','true');
-
-  const paths=[
-    'M10 2h4M12 2v3M19 5l2 2',
-    'M12 10v5l3 1'
-  ];
-
-  for(const [stroke,width] of [
-    ['var(--outline-color,#000)','3.8'],
-    ['currentColor','1.8']
-  ]){
-    const group=document.createElementNS(SVG,'g');
-    group.setAttribute('fill','none');
-    group.setAttribute('stroke',stroke);
-    group.setAttribute('stroke-width',width);
-    group.setAttribute('stroke-linecap','round');
-    group.setAttribute('stroke-linejoin','round');
-
-    const c=document.createElementNS(SVG,'circle');
-    c.setAttribute('cx','12');
-    c.setAttribute('cy','14');
-    c.setAttribute('r','8');
-    group.append(c);
-
-    for(const d of paths){
-      const p=document.createElementNS(SVG,'path');
-      p.setAttribute('d',d);
-      group.append(p);
-    }
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','clock-icon');svg.setAttribute('aria-hidden','true');
+  const paths=['M10 2h4M12 2v3M19 5l2 2','M12 10v5l3 1'];
+  for(const [stroke,width] of [['var(--outline-color,#000)','3.8'],['currentColor','1.8']]){
+    const group=document.createElementNS(SVG,'g');group.setAttribute('fill','none');group.setAttribute('stroke',stroke);group.setAttribute('stroke-width',width);
+    group.setAttribute('stroke-linecap','round');group.setAttribute('stroke-linejoin','round');
+    const c=document.createElementNS(SVG,'circle');c.setAttribute('cx','12');c.setAttribute('cy','14');c.setAttribute('r','8');group.append(c);
+    for(const d of paths){const p=document.createElementNS(SVG,'path');p.setAttribute('d',d);group.append(p);}
     svg.append(group);
   }
-
   return svg;
 }
-
 function apply(root,s){
   root.className='timer-root '+s.position;
-
-  const vars={
-    '--name-font':JSON.stringify(s.nameFont),
-    '--time-font':JSON.stringify(s.timeFont),
-    '--name-size':s.nameSize+'px',
-    '--time-size':s.timeSize+'px',
-    '--name-weight':s.nameWeight,
-    '--time-weight':s.timeWeight,
-    '--icon-size':s.iconSize+'px',
-    '--name-color':s.nameColor,
-    '--time-color':s.timeColor,
-    '--icon-color':s.iconColor,
-    '--outline-color':s.outlineColor,
-    '--outline':s.outlineWidth+'px',
-    '--inline-gap':s.inlineGap+'px',
-    '--row-gap':s.rowGap+'px',
-    '--mx':s.marginX+'px',
-    '--my':s.marginY+'px',
-    '--done-color':s.doneColor
-  };
-
-  for(const [k,v] of Object.entries(vars)){
-    root.style.setProperty(k,v);
-  }
+  const vars={'--name-font':JSON.stringify(s.nameFont),'--time-font':JSON.stringify(s.timeFont),
+    '--name-size':s.nameSize+'px','--time-size':s.timeSize+'px','--name-weight':s.nameWeight,'--time-weight':s.timeWeight,
+    '--icon-size':s.iconSize+'px','--name-color':s.nameColor,'--time-color':s.timeColor,'--icon-color':s.iconColor,
+    '--outline-color':s.outlineColor,'--outline':s.outlineWidth+'px','--inline-gap':s.inlineGap+'px','--row-gap':s.rowGap+'px',
+    '--mx':s.marginX+'px','--my':s.marginY+'px','--done-color':s.doneColor};
+  for(const [k,v] of Object.entries(vars))root.style.setProperty(k,v);
 }
-
-function fmt(seconds){
-  const pad=x=>String(x).padStart(2,'0');
-
-  return (seconds>=3600
-    ?pad(Math.floor(seconds/3600))+':'
-    :'')
-    +pad(Math.floor(seconds/60)%60)+':'
-    +pad(seconds%60);
-}
-
+function fmt(seconds){const pad=x=>String(x).padStart(2,'0');return (seconds>=3600?pad(Math.floor(seconds/3600))+':':'')+pad(Math.floor(seconds/60)%60)+':'+pad(seconds%60);}
 function render(root,rows){
-  const sig=JSON.stringify(rows);
-
-  if(root.dataset.signature===sig)return;
-
-  root.dataset.signature=sig;
+  const sig=JSON.stringify(rows);if(root.dataset.signature===sig)return;root.dataset.signature=sig;
   const frag=document.createDocumentFragment();
-
   for(const t of rows){
-    const row=document.createElement('div');
-    row.className='timer-row'+(t.done?' done':'');
-    row.append(makeIcon());
-
-    if(t.name){
-      const name=document.createElement('span');
-      name.className='timer-name';
-      name.textContent=t.name;
-      row.append(name);
-    }
-
-    const value=document.createElement('span');
-    value.className='timer-value';
-    value.textContent=t.done?'완료!':t.value;
-
-    row.append(value);
+    const row=document.createElement('div');row.className='timer-row'+(t.done?' done':'');row.append(makeIcon());
+    if(t.name){const name=document.createElement('span');name.className='timer-name';name.textContent=t.name;row.append(name);}
+    const value=document.createElement('span');value.className='timer-value';value.textContent=t.done?'완료!':t.value;row.append(value);
     frag.append(row);
   }
-
   root.replaceChildren(frag);
 }
-
 function api(){
   return new Promise((resolve,reject)=>{
-    const bytes=new Uint8Array(12);
-    crypto.getRandomValues(bytes);
-
-    const cb='timerOverlayReceive_'
-      +Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
-
+    const bytes=new Uint8Array(12);crypto.getRandomValues(bytes);
+    const cb='timerOverlayReceive_'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
     const url=new URL(CONFIG.base);
-
-    url.search=new URLSearchParams({
-      a:'overlayData',
-      ch:CONFIG.id,
-      k:CONFIG.key,
-      cb,
-      _:String(Date.now())
-    }).toString();
-
-    const tag=document.createElement('script');
-    let finished=false;
-
-    const timeout=setTimeout(
-      ()=>finish(new Error('서버 응답 시간 초과')),
-      15000
-    );
-
-    function finish(err,data){
-      if(finished)return;
-      finished=true;
-      clearTimeout(timeout);
-      tag.remove();
-      delete window[cb];
-
-      if(err)reject(err);
-      else resolve(data);
-    }
-
-    window[cb]=result=>{
-      if(!result||
-        result.error||
-        !Number.isFinite(result.serverNow)||
-        !result.settings||
-        !Array.isArray(result.timers)){
-        finish(new Error(
-          result?.error||'서버 응답 확인 필요'
-        ));
-      }else{
-        finish(null,result);
-      }
-    };
-
-    tag.onerror=()=>finish(
-      new Error('서버 연결 실패')
-    );
-
-    tag.src=url.href;
-    tag.referrerPolicy='no-referrer';
-    document.head.append(tag);
+    url.search=new URLSearchParams({a:'overlayData',ch:CONFIG.id,k:CONFIG.key,cb,_:String(Date.now())}).toString();
+    const tag=document.createElement('script');let finished=false;
+    const timeout=setTimeout(()=>finish(new Error('서버 응답 시간 초과')),15000);
+    function finish(err,data){if(finished)return;finished=true;clearTimeout(timeout);tag.remove();delete window[cb];if(err)reject(err);else resolve(data)}
+    window[cb]=result=>{if(!result||result.error||!Number.isFinite(result.serverNow)||!result.settings||!Array.isArray(result.timers))finish(new Error(result?.error||'서버 응답 확인 필요'));else finish(null,result)};
+    tag.onerror=()=>finish(new Error('서버 연결 실패'));
+    tag.src=url.href;tag.referrerPolicy='no-referrer';document.head.append(tag);
   });
+}
+function status(el,msg,err=false){el.textContent=msg;el.classList.toggle('error',err);}
+async function copyText(value,el){
+  try{await navigator.clipboard.writeText(value);status(el,'복사 완료');}
+  catch{status(el,'복사 버튼을 사용할 수 없습니다. 입력란을 직접 선택하여 복사하세요.',true);}
 }
 
 const root=document.getElementById('timers');
-
-let timers=[];
-let settings=null;
-let anchorServer=0;
-let anchorLocal=0;
-
+const id=CONFIG.id;const viewKey=CONFIG.key;
+let timers=[],settings=null,anchorServer=0,anchorLocal=0;
 async function poll(){
   const sent=performance.now();
-
   try{
-    const data=await api();
+    const data=await api('/api/view/'+encodeURIComponent(id)+'?k='+encodeURIComponent(viewKey));
     const received=performance.now();
-
-    anchorServer=Number(data.serverNow)+(received-sent)/2;
-    anchorLocal=received;
-
-    timers=Array.isArray(data.timers)?data.timers:[];
-    settings=data.settings;
-
-    apply(root,settings);
-    draw();
-
+    anchorServer=Number(data.serverNow)+(received-sent)/2;anchorLocal=received;
+    timers=Array.isArray(data.timers)?data.timers:[];settings=data.settings;
+    apply(root,settings);draw();
   }catch{
-    // 연결이 끊겨도 마지막 종료 시각으로 계속 계산
-  }finally{
-    setTimeout(poll,4000);
-  }
+    // 연결이 잠시 끊겨도 마지막 종료 시각으로 계속 카운트다운합니다.
+  }finally{setTimeout(poll,4000);}
 }
-
 function draw(){
   if(!settings)return;
-
-  const now=anchorServer+
-    (performance.now()-anchorLocal);
-
-  const rows=timers
-    .filter(t=>now<t.end+settings.doneSeconds*1000)
-    .map(t=>{
-      const left=Math.ceil((t.end-now)/1000);
-
-      return {
-        id:t.id,
-        name:t.name,
-        done:left<=0,
-        value:fmt(Math.max(0,left))
-      };
-    });
-
+  const now=anchorServer+(performance.now()-anchorLocal);
+  const rows=timers.filter(t=>now<t.end+settings.doneSeconds*1000).map(t=>{
+    const left=Math.ceil((t.end-now)/1000);
+    return {id:t.id,name:t.name,done:left<=0,value:fmt(Math.max(0,left))};
+  });
   render(root,rows);
 }
-
-if(valid(CONFIG)){
-  poll();
-  setInterval(draw,150);
-}
-</script>
-
-<script>
+if(valid(CONFIG)){poll();setInterval(draw,150);}
+</script><script>
 (()=>{
   const host=document.getElementById('setup');
-
   const defaults={
-    nameFont:'Malgun Gothic',
-    timeFont:'Arial',
-    nameSize:20,
-    timeSize:24,
-    nameWeight:800,
-    timeWeight:900,
-    iconSize:18,
-    nameColor:'#FFFFFF',
-    timeColor:'#FFD447',
-    iconColor:'#FFFFFF',
-    outlineColor:'#000000',
-    outlineWidth:1.5,
-    inlineGap:3,
-    rowGap:3,
-    marginX:8,
-    marginY:8,
-    position:'top-right',
-    doneSeconds:5,
-    doneColor:'#73F5A0'
+    nameFont:'Malgun Gothic',timeFont:'Arial',
+    nameSize:20,timeSize:24,nameWeight:800,timeWeight:900,
+    iconSize:18,nameColor:'#FFFFFF',timeColor:'#FFD447',
+    iconColor:'#FFFFFF',outlineColor:'#000000',outlineWidth:1.5,
+    inlineGap:3,rowGap:3,marginX:8,marginY:8,
+    position:'top-right',doneSeconds:5,doneColor:'#73F5A0'
   };
-
-  const positions=[
-    'top-left','top-right',
-    'bottom-left','bottom-right'
-  ];
-
+  const positions=['top-left','top-right','bottom-left','bottom-right'];
   function clamp(n,min,max,fallback){
     return n!==null&&n!==''&&Number.isFinite(Number(n))
-      ?Math.max(min,Math.min(max,Math.round(Number(n))))
-      :fallback;
+      ?Math.max(min,Math.min(max,Math.round(Number(n)))):fallback;
   }
-
   function demoOptions(p){
     const pos=p.get('position');
-
     return {
       name:(p.get('name')||'테스트').trim().slice(0,30)||'테스트',
       seconds:clamp(p.get('seconds'),1,86400,60),
@@ -411,107 +141,52 @@ if(valid(CONFIG)){
       marginY:clamp(p.get('my'),0,300,8)
     };
   }
-
   function demoUrl(o){
-    const u=new URL(location.href);
-    u.search='';
-
-    u.hash=new URLSearchParams({
-      demo:'1',
-      name:o.name,
-      seconds:String(o.seconds),
-      position:o.position,
-      mx:String(o.marginX),
-      my:String(o.marginY)
+    const u=new URL(location.href);u.hash='';
+    u.search=new URLSearchParams({
+      demo:'1',name:o.name,seconds:String(o.seconds),
+      position:o.position,mx:String(o.marginX),my:String(o.marginY)
     }).toString();
-
     return u.href;
   }
-
   function startUrl(c,raw,o){
     let token=raw.trim();
-
     const m=token.match(/[?&]t=([A-Za-z0-9_-]{16})(?=$|[&\s)])/);
     const old=token.match(/[?&]k=([a-f0-9]{32})(?=$|[&\s)])/);
-
-    const short=m?m[1]:
-      (/^[A-Za-z0-9_-]{16}$/.test(token)?token:'');
-
-    const long=old&&/[?&]a=t(?:&|$)/.test(token)?old[1]:
-      (/^[a-f0-9]{32}$/.test(token)?token:'');
-
-    if(!short&&!long){
-      throw new Error('같은 방송인의 !타이머 등록 명령어 또는 명령 키를 입력하세요.');
-    }
-
+    const short=m?m[1]:(/^[A-Za-z0-9_-]{16}$/.test(token)?token:'');
+    const long=old&&/[?&]a=t(?:&|$)/.test(token)?old[1]:(/^[a-f0-9]{32}$/.test(token)?token:'');
+    if(!short&&!long)throw new Error('같은 방송인의 !타이머 등록 명령어 또는 명령 키를 입력하세요.');
     const u=new URL(c.base);
-
     u.search=new URLSearchParams({
       ...(short?{t:short,ch:c.id}:{a:'t',ch:c.id,k:long}),
-      u:'테스트',
-      q:o.seconds+'초 '+o.name
+      u:'테스트',q:o.seconds+'초 '+o.name
     }).toString();
-
     return u.href;
   }
-
-  const params=new URLSearchParams(location.hash.slice(1));
-
+  const params=overlayParams();
   if(params.get('demo')==='1'){
     host.hidden=true;
-
-    const o=demoOptions(params);
-    const target=document.getElementById('timers');
-
-    const settings={
-      ...defaults,
-      position:o.position,
-      marginX:o.marginX,
-      marginY:o.marginY
-    };
-
+    const o=demoOptions(params),target=document.getElementById('timers');
+    const settings={...defaults,position:o.position,marginX:o.marginX,marginY:o.marginY};
     apply(target,settings);
-
     const end=performance.now()+o.seconds*1000;
-
     function tick(){
-      const now=performance.now();
-      const left=Math.max(0,Math.ceil((end-now)/1000));
-
-      render(target,now<end+5000?[{
-        id:'demo',
-        name:o.name,
-        done:left===0,
-        value:fmt(left)
-      }]:[]);
+      const now=performance.now(),left=Math.max(0,Math.ceil((end-now)/1000));
+      render(target,now<end+5000?[{id:'demo',name:o.name,done:left===0,value:fmt(left)}]:[]);
     }
-
-    tick();
-    setInterval(tick,150);
+    tick();setInterval(tick,150);
     return;
   }
-
-  if(location.hash)return;
-
+  if(location.hash||location.search)return;
   host.style.maxHeight='calc(100vh - 48px)';
   host.style.overflow='auto';
-
   const panel=document.createElement('div');
-
   panel.innerHTML=`
     <hr>
     <h2 style="font-size:19px">방송 전 타이머 테스트</h2>
-
     <p>화면 테스트는 명령 키 없이 가능하며 기존 서버 설정은 변경하지 않습니다.</p>
-
-    <label>테스트 시간 (초)
-      <input id="tdSec" type="number" min="1" max="86400" value="60">
-    </label>
-
-    <label>타이머 이름
-      <input id="tdName" maxlength="30" value="테스트">
-    </label>
-
+    <label>테스트 시간 (초)<input id="tdSec" type="number" min="1" max="86400" value="60"></label>
+    <label>타이머 이름<input id="tdName" maxlength="30" value="테스트"></label>
     <label>표시 위치
       <select id="tdPos" style="width:100%;padding:10px;margin:8px 0 12px">
         <option value="top-right">오른쪽 상단</option>
@@ -520,152 +195,76 @@ if(valid(CONFIG)){
         <option value="bottom-left">왼쪽 하단</option>
       </select>
     </label>
-
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-      <label>좌우 여백 (px)
-        <input id="tdX" type="number" min="0" max="300" value="8">
-      </label>
-
-      <label>상하 여백 (px)
-        <input id="tdY" type="number" min="0" max="300" value="8">
-      </label>
+      <label>좌우 여백 (px)<input id="tdX" type="number" min="0" max="300" value="8"></label>
+      <label>상하 여백 (px)<input id="tdY" type="number" min="0" max="300" value="8"></label>
     </div>
-
     <div id="tdPreview" style="position:relative;width:100%;max-width:270px;aspect-ratio:9/16;margin:12px auto;background:#3a4148;border-radius:10px;overflow:hidden">
       <div id="tdRoot" class="timer-root"></div>
     </div>
-
     <button id="tdPreviewBtn" type="button">미리보기 시작</button>
     <button id="tdLinkBtn" type="button">테스트 방송 URL 생성</button>
-
     <label for="tdUrl">테스트 방송 URL (PRISM / OBS)</label>
     <input id="tdUrl" readonly>
-
     <button id="tdCopyBtn" type="button">주소 복사</button>
-
     <a id="tdOpen" target="_blank" rel="noopener noreferrer">새 창에서 열기</a>
-
     <hr>
-
     <h3>실제 서버 연동 테스트</h3>
-
     <p>위쪽에 같은 방송인의 기존 방송 화면 URL을 입력하고, 아래에는 해당 방송인의 !타이머 등록 명령어를 그대로 붙여넣으세요. 나이트봇 실제 등록은 필요 없습니다. 실행하면 해당 방송인의 실제 타이머에 추가됩니다. 실제 위치는 기존 디자인 편집기 설정을 따릅니다.</p>
-
     <label>!타이머 등록 명령어 또는 명령 키
       <input id="tdKey" type="password" autocomplete="off" placeholder="같은 방송인의 명령어 붙여넣기">
     </label>
-
     <button id="tdActual" type="button">실제 서버 타이머 시작</button>
-
     <p id="tdStatus" role="status"></p>
   `;
-
   host.append(panel);
-
   const $=id=>document.getElementById(id);
-
   let previewEnd=0;
-
   function options(){
     return demoOptions(new URLSearchParams({
-      name:$('tdName').value,
-      seconds:$('tdSec').value,
-      position:$('tdPos').value,
-      mx:$('tdX').value,
-      my:$('tdY').value
+      name:$('tdName').value,seconds:$('tdSec').value,
+      position:$('tdPos').value,mx:$('tdX').value,my:$('tdY').value
     }));
   }
-
   function drawPreview(){
-    const o=options();
-    const now=performance.now();
-
-    const left=previewEnd
-      ?Math.max(0,Math.ceil((previewEnd-now)/1000))
-      :o.seconds;
-
-    apply($('tdRoot'),{
-      ...defaults,
-      position:o.position,
-      marginX:o.marginX,
-      marginY:o.marginY
-    });
-
+    const o=options(),now=performance.now();
+    const left=previewEnd?Math.max(0,Math.ceil((previewEnd-now)/1000)):o.seconds;
+    apply($('tdRoot'),{...defaults,position:o.position,marginX:o.marginX,marginY:o.marginY});
     render($('tdRoot'),previewEnd&&now>=previewEnd+5000?[]:[
-      {
-        id:'preview',
-        name:o.name,
-        done:left===0,
-        value:fmt(left)
-      }
+      {id:'preview',name:o.name,done:left===0,value:fmt(left)}
     ]);
   }
-
   for(const id of ['tdName','tdSec','tdPos','tdX','tdY']){
     $(id).addEventListener('input',()=>{
-      previewEnd=0;
-      drawPreview();
-
-      $('tdUrl').value='';
-      $('tdOpen').removeAttribute('href');
+      previewEnd=0;drawPreview();
+      $('tdUrl').value='';$('tdOpen').removeAttribute('href');
     });
   }
-
   $('tdPreviewBtn').addEventListener('click',()=>{
-    previewEnd=performance.now()+options().seconds*1000;
-    drawPreview();
+    previewEnd=performance.now()+options().seconds*1000;drawPreview();
   });
-
   $('tdLinkBtn').addEventListener('click',()=>{
-    const url=demoUrl(options());
-
-    $('tdUrl').value=url;
-    $('tdOpen').href=url;
+    const url=demoUrl(options());$('tdUrl').value=url;$('tdOpen').href=url;
     $('tdStatus').textContent='테스트 방송 주소 생성 완료';
   });
-
   $('tdCopyBtn').addEventListener('click',async()=>{
-    const el=$('tdUrl');
-
-    if(!el.value){
-      $('tdStatus').textContent='먼저 테스트 방송 URL을 생성하세요.';
-      return;
-    }
-
-    try{
-      await navigator.clipboard.writeText(el.value);
-      $('tdStatus').textContent='복사 완료';
-    }catch{
-      el.select();
-      $('tdStatus').textContent='선택된 주소를 직접 복사하세요.';
-    }
+    const el=$('tdUrl');if(!el.value){$('tdStatus').textContent='먼저 테스트 방송 URL을 생성하세요.';return;}
+    try{await navigator.clipboard.writeText(el.value);$('tdStatus').textContent='복사 완료';}
+    catch{el.select();$('tdStatus').textContent='선택된 주소를 직접 복사하세요.';}
   });
-
   $('tdActual').addEventListener('click',()=>{
     try{
       const c=parseOld($('oldUrl').value);
       const raw=$('tdKey').value;
       const u=startUrl(c,raw,options());
-
-      if(!confirm('실제 방송 타이머에 테스트를 추가하시겠습니까?')){
-        return;
-      }
-
+      if(!confirm('실제 방송 타이머에 테스트를 추가하시겠습니까?'))return;
       window.open(u,'_blank','noopener,noreferrer');
-
       $('tdKey').value='';
       $('tdStatus').textContent='새 창의 서버 시작 응답을 확인하세요. 방송 화면은 기존 변환 주소에서 확인합니다.';
-
-    }catch(e){
-      $('tdStatus').textContent=e.message;
-    }
+    }catch(e){$('tdStatus').textContent=e.message;}
   });
-
-  drawPreview();
-  setInterval(drawPreview,150);
-
+  drawPreview();setInterval(drawPreview,150);
 })();
 </script>
 
-</body>
-</html>
+</body></html>
