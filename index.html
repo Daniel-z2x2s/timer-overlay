@@ -362,5 +362,310 @@ if(valid(CONFIG)){
   setInterval(draw,150);
 }
 </script>
+
+<script>
+(()=>{
+  const host=document.getElementById('setup');
+
+  const defaults={
+    nameFont:'Malgun Gothic',
+    timeFont:'Arial',
+    nameSize:20,
+    timeSize:24,
+    nameWeight:800,
+    timeWeight:900,
+    iconSize:18,
+    nameColor:'#FFFFFF',
+    timeColor:'#FFD447',
+    iconColor:'#FFFFFF',
+    outlineColor:'#000000',
+    outlineWidth:1.5,
+    inlineGap:3,
+    rowGap:3,
+    marginX:8,
+    marginY:8,
+    position:'top-right',
+    doneSeconds:5,
+    doneColor:'#73F5A0'
+  };
+
+  const positions=[
+    'top-left','top-right',
+    'bottom-left','bottom-right'
+  ];
+
+  function clamp(n,min,max,fallback){
+    return n!==null&&n!==''&&Number.isFinite(Number(n))
+      ?Math.max(min,Math.min(max,Math.round(Number(n))))
+      :fallback;
+  }
+
+  function demoOptions(p){
+    const pos=p.get('position');
+
+    return {
+      name:(p.get('name')||'테스트').trim().slice(0,30)||'테스트',
+      seconds:clamp(p.get('seconds'),1,86400,60),
+      position:positions.includes(pos)?pos:'top-right',
+      marginX:clamp(p.get('mx'),0,300,8),
+      marginY:clamp(p.get('my'),0,300,8)
+    };
+  }
+
+  function demoUrl(o){
+    const u=new URL(location.href);
+    u.search='';
+
+    u.hash=new URLSearchParams({
+      demo:'1',
+      name:o.name,
+      seconds:String(o.seconds),
+      position:o.position,
+      mx:String(o.marginX),
+      my:String(o.marginY)
+    }).toString();
+
+    return u.href;
+  }
+
+  function startUrl(c,raw,o){
+    let token=raw.trim();
+
+    const m=token.match(/[?&]t=([A-Za-z0-9_-]{16})(?=$|[&\s)])/);
+    const old=token.match(/[?&]k=([a-f0-9]{32})(?=$|[&\s)])/);
+
+    const short=m?m[1]:
+      (/^[A-Za-z0-9_-]{16}$/.test(token)?token:'');
+
+    const long=old&&/[?&]a=t(?:&|$)/.test(token)?old[1]:
+      (/^[a-f0-9]{32}$/.test(token)?token:'');
+
+    if(!short&&!long){
+      throw new Error('같은 방송인의 !타이머 등록 명령어 또는 명령 키를 입력하세요.');
+    }
+
+    const u=new URL(c.base);
+
+    u.search=new URLSearchParams({
+      ...(short?{t:short,ch:c.id}:{a:'t',ch:c.id,k:long}),
+      u:'테스트',
+      q:o.seconds+'초 '+o.name
+    }).toString();
+
+    return u.href;
+  }
+
+  const params=new URLSearchParams(location.hash.slice(1));
+
+  if(params.get('demo')==='1'){
+    host.hidden=true;
+
+    const o=demoOptions(params);
+    const target=document.getElementById('timers');
+
+    const settings={
+      ...defaults,
+      position:o.position,
+      marginX:o.marginX,
+      marginY:o.marginY
+    };
+
+    apply(target,settings);
+
+    const end=performance.now()+o.seconds*1000;
+
+    function tick(){
+      const now=performance.now();
+      const left=Math.max(0,Math.ceil((end-now)/1000));
+
+      render(target,now<end+5000?[{
+        id:'demo',
+        name:o.name,
+        done:left===0,
+        value:fmt(left)
+      }]:[]);
+    }
+
+    tick();
+    setInterval(tick,150);
+    return;
+  }
+
+  if(location.hash)return;
+
+  host.style.maxHeight='calc(100vh - 48px)';
+  host.style.overflow='auto';
+
+  const panel=document.createElement('div');
+
+  panel.innerHTML=`
+    <hr>
+    <h2 style="font-size:19px">방송 전 타이머 테스트</h2>
+
+    <p>화면 테스트는 명령 키 없이 가능하며 기존 서버 설정은 변경하지 않습니다.</p>
+
+    <label>테스트 시간 (초)
+      <input id="tdSec" type="number" min="1" max="86400" value="60">
+    </label>
+
+    <label>타이머 이름
+      <input id="tdName" maxlength="30" value="테스트">
+    </label>
+
+    <label>표시 위치
+      <select id="tdPos" style="width:100%;padding:10px;margin:8px 0 12px">
+        <option value="top-right">오른쪽 상단</option>
+        <option value="top-left">왼쪽 상단</option>
+        <option value="bottom-right">오른쪽 하단</option>
+        <option value="bottom-left">왼쪽 하단</option>
+      </select>
+    </label>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <label>좌우 여백 (px)
+        <input id="tdX" type="number" min="0" max="300" value="8">
+      </label>
+
+      <label>상하 여백 (px)
+        <input id="tdY" type="number" min="0" max="300" value="8">
+      </label>
+    </div>
+
+    <div id="tdPreview" style="position:relative;width:100%;max-width:270px;aspect-ratio:9/16;margin:12px auto;background:#3a4148;border-radius:10px;overflow:hidden">
+      <div id="tdRoot" class="timer-root"></div>
+    </div>
+
+    <button id="tdPreviewBtn" type="button">미리보기 시작</button>
+    <button id="tdLinkBtn" type="button">테스트 방송 URL 생성</button>
+
+    <label for="tdUrl">테스트 방송 URL (PRISM / OBS)</label>
+    <input id="tdUrl" readonly>
+
+    <button id="tdCopyBtn" type="button">주소 복사</button>
+
+    <a id="tdOpen" target="_blank" rel="noopener noreferrer">새 창에서 열기</a>
+
+    <hr>
+
+    <h3>실제 서버 연동 테스트</h3>
+
+    <p>위쪽에 같은 방송인의 기존 방송 화면 URL을 입력하고, 아래에는 해당 방송인의 !타이머 등록 명령어를 그대로 붙여넣으세요. 나이트봇 실제 등록은 필요 없습니다. 실행하면 해당 방송인의 실제 타이머에 추가됩니다. 실제 위치는 기존 디자인 편집기 설정을 따릅니다.</p>
+
+    <label>!타이머 등록 명령어 또는 명령 키
+      <input id="tdKey" type="password" autocomplete="off" placeholder="같은 방송인의 명령어 붙여넣기">
+    </label>
+
+    <button id="tdActual" type="button">실제 서버 타이머 시작</button>
+
+    <p id="tdStatus" role="status"></p>
+  `;
+
+  host.append(panel);
+
+  const $=id=>document.getElementById(id);
+
+  let previewEnd=0;
+
+  function options(){
+    return demoOptions(new URLSearchParams({
+      name:$('tdName').value,
+      seconds:$('tdSec').value,
+      position:$('tdPos').value,
+      mx:$('tdX').value,
+      my:$('tdY').value
+    }));
+  }
+
+  function drawPreview(){
+    const o=options();
+    const now=performance.now();
+
+    const left=previewEnd
+      ?Math.max(0,Math.ceil((previewEnd-now)/1000))
+      :o.seconds;
+
+    apply($('tdRoot'),{
+      ...defaults,
+      position:o.position,
+      marginX:o.marginX,
+      marginY:o.marginY
+    });
+
+    render($('tdRoot'),previewEnd&&now>=previewEnd+5000?[]:[
+      {
+        id:'preview',
+        name:o.name,
+        done:left===0,
+        value:fmt(left)
+      }
+    ]);
+  }
+
+  for(const id of ['tdName','tdSec','tdPos','tdX','tdY']){
+    $(id).addEventListener('input',()=>{
+      previewEnd=0;
+      drawPreview();
+
+      $('tdUrl').value='';
+      $('tdOpen').removeAttribute('href');
+    });
+  }
+
+  $('tdPreviewBtn').addEventListener('click',()=>{
+    previewEnd=performance.now()+options().seconds*1000;
+    drawPreview();
+  });
+
+  $('tdLinkBtn').addEventListener('click',()=>{
+    const url=demoUrl(options());
+
+    $('tdUrl').value=url;
+    $('tdOpen').href=url;
+    $('tdStatus').textContent='테스트 방송 주소 생성 완료';
+  });
+
+  $('tdCopyBtn').addEventListener('click',async()=>{
+    const el=$('tdUrl');
+
+    if(!el.value){
+      $('tdStatus').textContent='먼저 테스트 방송 URL을 생성하세요.';
+      return;
+    }
+
+    try{
+      await navigator.clipboard.writeText(el.value);
+      $('tdStatus').textContent='복사 완료';
+    }catch{
+      el.select();
+      $('tdStatus').textContent='선택된 주소를 직접 복사하세요.';
+    }
+  });
+
+  $('tdActual').addEventListener('click',()=>{
+    try{
+      const c=parseOld($('oldUrl').value);
+      const raw=$('tdKey').value;
+      const u=startUrl(c,raw,options());
+
+      if(!confirm('실제 방송 타이머에 테스트를 추가하시겠습니까?')){
+        return;
+      }
+
+      window.open(u,'_blank','noopener,noreferrer');
+
+      $('tdKey').value='';
+      $('tdStatus').textContent='새 창의 서버 시작 응답을 확인하세요. 방송 화면은 기존 변환 주소에서 확인합니다.';
+
+    }catch(e){
+      $('tdStatus').textContent=e.message;
+    }
+  });
+
+  drawPreview();
+  setInterval(drawPreview,150);
+
+})();
+</script>
+
 </body>
 </html>
