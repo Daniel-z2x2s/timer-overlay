@@ -65,7 +65,7 @@ function render(root,rows){
   for(const t of rows){
     const row=document.createElement('div');row.className='timer-row'+(t.done?' done':'');row.append(makeIcon());
     if(t.name){const name=document.createElement('span');name.className='timer-name';name.textContent=t.name;row.append(name);}
-    const value=document.createElement('span');value.className='timer-value';value.textContent=t.done?'완료!':t.value;row.append(value);
+    const value=document.createElement('span');value.className='timer-value';value.textContent=t.done?'완료!':(t.paused?'⏸ ':'')+t.value;row.append(value);
     frag.append(row);
   }
   root.replaceChildren(frag);
@@ -108,9 +108,10 @@ async function poll(){
 function draw(){
   if(!settings)return;
   const now=anchorServer+(performance.now()-anchorLocal);
-  const rows=timers.filter(t=>now<t.end+settings.doneSeconds*1000).map(t=>{
-    const left=Math.ceil((t.end-now)/1000);
-    return {id:t.id,name:t.name,done:left<=0,value:fmt(Math.max(0,left))};
+  const rows=timers.filter(t=>t.pausedRemainingMs>0||now<t.end+settings.doneSeconds*1000).map(t=>{
+    const paused=t.pausedRemainingMs>0;
+    const left=Math.ceil((paused?t.pausedRemainingMs:t.end-now)/1000);
+    return {id:t.id,name:t.name,paused,done:!paused&&left<=0,value:fmt(Math.max(0,left))};
   });
   render(root,rows);
 }
