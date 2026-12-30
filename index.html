@@ -94,7 +94,7 @@ const root=document.getElementById('timers');
 const id=CONFIG.id;const viewKey=CONFIG.key;
 let timers=[],settings=null,anchorServer=0,anchorLocal=0;
 async function poll(){
-  const sent=performance.now();
+  const sent=performance.now();let failed=false;
   try{
     const data=await api('/api/view/'+encodeURIComponent(id)+'?k='+encodeURIComponent(viewKey));
     const received=performance.now();
@@ -102,8 +102,8 @@ async function poll(){
     timers=Array.isArray(data.timers)?data.timers:[];settings=data.settings;
     apply(root,settings);draw();
   }catch{
-    // 연결이 잠시 끊겨도 마지막 종료 시각으로 계속 카운트다운합니다.
-  }finally{setTimeout(poll,4000);}
+    failed=true; // 연결 실패 시 마지막 상태를 유지하고 재시도 간격을 늘립니다.
+  }finally{setTimeout(poll,failed?4000:Math.max(500,2000-(performance.now()-sent)));}
 }
 function draw(){
   if(!settings)return;
